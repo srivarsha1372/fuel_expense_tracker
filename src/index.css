@@ -1,0 +1,143 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Components only reference these semantic tokens, never raw
+ * colours, so light/dark are switched in one place.
+ */
+:root {
+  --background: #f4f5f7;
+  --foreground: #14171c;
+  --card: #ffffff;
+  --card-foreground: #14171c;
+  --muted: #eceef2;
+  --muted-foreground: #646b76;
+  --border: #e2e5ea;
+  --input: #d9dde3;
+  --ring: #0f766e;
+
+  --primary: #0f766e;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e3f3f1;
+
+  --success: #13803a;
+  --success-soft: #e5f5ea;
+  --warning: #a35f00;
+  --warning-soft: #fdf2dd;
+  --danger: #c62f30;
+  --danger-soft: #fce9e9;
+
+  /* Chart tokens (validated categorical slots 1-2, see dataviz palette). */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-grid: #e7e7e7;
+  --chart-axis: #666666;
+
+  --nav-bg: rgb(255 255 255 / 0.86);
+  --radius: 1rem;
+}
+
+.dark {
+  --background: #0b0d10;
+  --foreground: #eef0f3;
+  --card: #15181d;
+  --card-foreground: #eef0f3;
+  --muted: #1f232a;
+  --muted-foreground: #98a0ab;
+  --border: #262b33;
+  --input: #323842;
+  --ring: #2dd4bf;
+
+  --primary: #2dd4bf;
+  --primary-foreground: #042f2c;
+  --primary-soft: #0f2e2b;
+
+  --success: #4ade80;
+  --success-soft: #11291b;
+  --warning: #fbbf24;
+  --warning-soft: #2e2410;
+  --danger: #f87171;
+  --danger-soft: #331617;
+
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-grid: #2a2f37;
+  --chart-axis: #9c9c9c;
+
+  --nav-bg: rgb(21 24 29 / 0.86);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-nav: var(--nav-bg);
+  --radius-sm: calc(var(--radius) - 0.5rem);
+  --radius-md: calc(var(--radius) - 0.25rem);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 0.25rem);
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    background: var(--background);
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    min-height: 100dvh;
+    overscroll-behavior-y: none;
+  }
+  /* iOS Safari zooms into inputs below 16px. */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}

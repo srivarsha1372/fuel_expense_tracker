@@ -3,5 +3,8 @@ dist
 *.local
 .env
 .env.*
+# Remote-test credentials (npm run test:remote). Already covered by .env.* above; listed so it's never un-ignored.
+.env.test.local
+# The template is tracked.
 !.env.example
 supabase/.temp/

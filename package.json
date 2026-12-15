@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:db": "vitest run supabase/tests/rls.test.ts",
-    "test:remote": "vitest run supabase/tests/remote-isolation.test.ts"
+    "test:remote": "vitest run --mode remote-test"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.13",

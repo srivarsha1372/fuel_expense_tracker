@@ -2,36 +2,36 @@
  * Live ownership-isolation test against a real Supabase project, through the
  * same API path the app uses (PostgREST + RLS, publishable key only).
  *
- * Skipped unless these are set (use a staging project and two throwaway accounts):
- *   SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY (or SUPABASE_ANON_KEY),
- *   TEST_USER_A_EMAIL, TEST_USER_A_PASSWORD, TEST_USER_B_EMAIL, TEST_USER_B_PASSWORD
- * Run with: npm run test:remote
+ * Run with `npm run test:remote`. Credentials come from .env.test.local (see
+ * .env.example and the README). Use two dedicated test accounts, never real
+ * users. Missing or unsafe configuration fails the run with a clear error.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../src/services/supabase/database.types'
+import { readRemoteTestConfig } from './remote-config'
 
-const env = process.env
-const url = env.SUPABASE_URL
-const key = env.SUPABASE_PUBLISHABLE_KEY ?? env.SUPABASE_ANON_KEY
-const configured = !!(url && key && env.TEST_USER_A_EMAIL && env.TEST_USER_A_PASSWORD && env.TEST_USER_B_EMAIL && env.TEST_USER_B_PASSWORD)
+// Throws RemoteTestConfigError (naming variables, never values) if anything is missing or unsafe.
+const config = readRemoteTestConfig(process.env)
 
 type Client = SupabaseClient<Database>
 const client = (): Client =>
-  createClient<Database>(url!, key!, { auth: { persistSession: false, autoRefreshToken: false } })
+  createClient<Database>(config.url, config.publishableKey, { auth: { persistSession: false, autoRefreshToken: false } })
 
-describe.skipIf(!configured)('remote ownership isolation (live Supabase)', () => {
-  const a = configured ? client() : (null as unknown as Client)
-  const b = configured ? client() : (null as unknown as Client)
-  const anon = configured ? client() : (null as unknown as Client)
+describe('remote ownership isolation (live Supabase)', () => {
+  const a = client()
+  const b = client()
+  const anon = client()
   const tag = `RLS${Date.now().toString(36).toUpperCase()}`
   let bikeId = ''
   let fuelId = ''
 
   beforeAll(async () => {
-    const ra = await a.auth.signInWithPassword({ email: env.TEST_USER_A_EMAIL!, password: env.TEST_USER_A_PASSWORD! })
-    const rb = await b.auth.signInWithPassword({ email: env.TEST_USER_B_EMAIL!, password: env.TEST_USER_B_PASSWORD! })
-    if (ra.error || rb.error) throw new Error(`Sign-in failed: ${ra.error?.message ?? rb.error?.message}`)
+    const ra = await a.auth.signInWithPassword(config.userA)
+    const rb = await b.auth.signInWithPassword(config.userB)
+    // Name the account by role only: never echo emails or passwords into the log.
+    if (ra.error) throw new Error(`Sign-in failed for TEST_USER_A (${ra.error.message}). Check the account exists and is confirmed.`)
+    if (rb.error) throw new Error(`Sign-in failed for TEST_USER_B (${rb.error.message}). Check the account exists and is confirmed.`)
 
     const bike = await a
       .from('motorcycles')

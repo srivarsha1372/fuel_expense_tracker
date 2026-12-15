@@ -18,9 +18,9 @@ Locale is India: amounts in ₹ INR, distances in km, fuel in litres.
 | --------------------- | --------------------------------------------------------------- |
 | `npm run dev`         | Dev server at http://localhost:5173                             |
 | `npm run typecheck`   | TypeScript strict check                                         |
-| `npm test`            | All tests: unit tests plus database RLS tests (no Docker needed) |
+| `npm test`            | All local tests: unit tests plus database RLS tests (no Docker, no network) |
 | `npm run test:db`     | Database schema and RLS isolation tests only                    |
-| `npm run test:remote` | Live isolation test against a real Supabase project (opt-in)    |
+| `npm run test:remote` | Live isolation test against a real Supabase project. Needs `.env.test.local` (see [Remote tests](#remote-tests)) |
 | `npm run build`       | Type check, then production build into `dist/`                  |
 
 ## Supabase setup
@@ -93,8 +93,56 @@ checks that:
 The suite has been mutation-checked. Weakening the select policy, or replacing the composite foreign key with a plain
 one, makes it fail, and so does disabling any of the Phase 3 triggers.
 
-`supabase/tests/remote-isolation.test.ts` repeats the key checks against a live project through the public API. Set
-the variables listed in `.env.example`, then run `npm run test:remote`.
+`supabase/tests/remote-isolation.test.ts` repeats the key checks against a live project through the public API. It
+is not part of `npm test`; see [Remote tests](#remote-tests).
+
+### Remote tests
+
+`npm run test:remote` signs in as two test users through the public API, with the publishable key, like the app.
+It then checks that user B can't read, change, delete or attach to user A's data, and that anonymous clients get
+nothing. It creates one motorcycle and one fill-up under user A, tagged `RLS…`, and deletes them at the end.
+
+**One-time setup**
+
+1. **Use a staging project if you can.** The test only touches rows it creates, but it does write to the database.
+   Apply the migrations to that project (`npx supabase db push --remote`).
+2. **Create two dedicated test accounts.** In Dashboard → Authentication → Users → **Add user**, create two users
+   and tick **Auto Confirm User**. Use addresses that belong to no real person and are never used to sign in to the
+   app, for example `fuellog-test-a@yourdomain` and `fuellog-test-b@yourdomain`.
+3. **Create `.env.test.local`** in the project root and copy the six commented lines from the "Remote tests" section
+   of `.env.example` into it, without the `#`:
+
+   | Variable | Value |
+   | -------- | ----- |
+   | `SUPABASE_URL` | Dashboard → Project Settings → API (`https://<ref>.supabase.co`) |
+   | `SUPABASE_PUBLISHABLE_KEY` | The **publishable** key (`sb_publishable_…`) |
+   | `TEST_USER_A_EMAIL` / `TEST_USER_A_PASSWORD` | Test account A |
+   | `TEST_USER_B_EMAIL` / `TEST_USER_B_PASSWORD` | Test account B (a different account) |
+
+   `.env.test.local` is git-ignored. Never commit it, and never put these values in `.env.local`.
+
+**Run**
+
+```bash
+npm run test:remote
+```
+
+**How the credentials are kept safe**
+
+- **Only this command reads the file.** `test:remote` runs Vitest in a dedicated `remote-test` mode. In that mode
+  only, `vite.config.ts` uses Vite's `loadEnv` to read `.env.test.local`, keeps just the six variables above, and
+  passes them to the test process.
+- **Never in the app.** `npm run dev`, `npm run build` and `npm test` never read `.env.test.local`. The variables
+  have no `VITE_` prefix, so Vite can't expose them through `import.meta.env` or put them in the bundle.
+- **Only a publishable key is accepted.** The test refuses secret (`sb_secret_…`) keys and legacy JWT keys, which
+  includes `service_role` and the legacy anon key, so it can never bypass RLS.
+- **Credentials don't reach the logs.** Error messages name the variable (for example
+  `Missing remote test variables: TEST_USER_B_PASSWORD`) but never print its value. A failed sign-in names the
+  account as `TEST_USER_A` or `TEST_USER_B`, not by email.
+- **Bad configuration fails loudly.** Missing values, values still at the `.env.example` placeholders, an `http`
+  URL, or the same account for A and B all stop the run with an error. The tests are never skipped.
+- **Shell variables win.** A variable already set in your shell takes precedence over the file, so CI can supply
+  the values as secrets instead.
 
 ## Architecture
 

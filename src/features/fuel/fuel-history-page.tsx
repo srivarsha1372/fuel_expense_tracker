@@ -87,13 +87,13 @@ export default function FuelHistoryPage() {
               </div>
               <Card className="divide-y overflow-hidden">
                 {entries.map((e) => (
-                  <FuelEntryRow key={e.id} entry={e} today={today} kmPerLitre={segmentByEnd.get(e.id)} />
+                  <FuelEntryRow key={e.id} entry={e} today={today} kmPerLitre={segmentByEnd.get(e.id)} to={`/fuel/${e.id}/edit`} />
                 ))}
               </Card>
             </section>
           ))}
           <p className="px-1 text-center text-[12px] text-muted-foreground">
-            Green figures are confirmed full-tank-to-full-tank mileage.
+            Green figures are confirmed full-tank-to-full-tank mileage. Tap a fill-up to edit or delete it.
           </p>
         </div>
       )}

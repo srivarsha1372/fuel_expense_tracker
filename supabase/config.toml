@@ -7,5 +7,5 @@ additional_redirect_urls = ["http://localhost:5173/reset-password"]
 minimum_password_length = 8
 
 [auth.email]
-enable_signup = true
+enabled = true
 enable_confirmations = true

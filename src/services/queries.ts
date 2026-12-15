@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { repository, type MotorcycleUpdate, type NewExpense, type NewFuelEntry, type NewMotorcycle } from '@/services'
+import { repository, type FuelEntryUpdate, type MotorcycleUpdate, type NewExpense, type NewFuelEntry, type NewMotorcycle } from '@/services'
 
 export const queryKeys = {
   motorcycles: ['motorcycles'] as const,
@@ -67,6 +67,14 @@ export function useCreateFuelEntry() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: NewFuelEntry) => repository.createFuelEntry(input),
+    onSuccess: (entry) => qc.invalidateQueries({ queryKey: queryKeys.fuel(entry.motorcycleId) }),
+  })
+}
+
+export function useUpdateFuelEntry() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: FuelEntryUpdate }) => repository.updateFuelEntry(id, input),
     onSuccess: (entry) => qc.invalidateQueries({ queryKey: queryKeys.fuel(entry.motorcycleId) }),
   })
 }

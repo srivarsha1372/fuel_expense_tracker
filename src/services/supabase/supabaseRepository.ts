@@ -7,6 +7,7 @@ import { isPrimaryKeyConflict, mapDbError } from './errors'
 import {
   fromExpense,
   fromFuelEntry,
+  fromFuelEntryUpdate,
   fromMotorcycle,
   toExpense,
   toFuelEntry,
@@ -96,6 +97,15 @@ export function createSupabaseRepository(supabase: FuelLogSupabaseClient): Repos
       return toFuelEntry(row)
     },
 
+    async updateFuelEntry(id, input) {
+      const res = await supabase.from('fuel_entries').update(fromFuelEntryUpdate(input)).eq('id', id).select('*').maybeSingle()
+      if (res.error) throw mapDbError(res.error)
+      // RLS makes another user's fill-up look like a missing one.
+      if (!res.data) throw new RepositoryError('That fill-up could not be found. It may have been deleted.')
+      return toFuelEntry(res.data)
+    },
+
+    // The database moves a "missed fill-up" flag to the next entry (fuel_entries_carry_gap_on_delete).
     deleteFuelEntry: (id) => deleteOwned('fuel_entries', id),
 
     async listExpenses(motorcycleId) {

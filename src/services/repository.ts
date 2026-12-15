@@ -5,6 +5,8 @@ import type { Expense, FuelEntry, MaintenanceReminder, Motorcycle } from '@/type
  * idempotent (the same id can only be stored once).
  */
 export type NewFuelEntry = Omit<FuelEntry, 'id' | 'createdAt' | 'totalAmount'> & { id?: string }
+/** Editable fields of a fill-up. It can't be moved to another motorcycle; totalAmount is always recomputed. */
+export type FuelEntryUpdate = Omit<NewFuelEntry, 'id' | 'motorcycleId'>
 export type NewExpense = Omit<Expense, 'id' | 'createdAt'> & { id?: string }
 export type NewMotorcycle = Omit<Motorcycle, 'id'> & { id?: string }
 export type MotorcycleUpdate = Omit<Motorcycle, 'id'>
@@ -42,6 +44,8 @@ export interface Repository {
 
   listFuelEntries(motorcycleId: string): Promise<FuelEntry[]>
   createFuelEntry(input: NewFuelEntry): Promise<FuelEntry>
+  updateFuelEntry(id: string, input: FuelEntryUpdate): Promise<FuelEntry>
+  /** If the deleted fill-up was flagged as following a missed fill-up, the flag moves to the next one. */
   deleteFuelEntry(id: string): Promise<void>
 
   listExpenses(motorcycleId: string): Promise<Expense[]>

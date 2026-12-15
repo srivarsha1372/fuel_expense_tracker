@@ -164,7 +164,7 @@ export default function DashboardPage() {
           <CardHeader title="Recent fill-ups" description={month.current.litres > 0 ? `${formatLitres(month.current.litres)} this month` : undefined} action={<SeeAll to="/fuel" />} />
           <div className="mt-1 divide-y">
             {fuel.slice(0, 3).map((f) => (
-              <FuelEntryRow key={f.id} entry={f} today={today} kmPerLitre={segmentByEnd.get(f.id)} />
+              <FuelEntryRow key={f.id} entry={f} today={today} kmPerLitre={segmentByEnd.get(f.id)} to={`/fuel/${f.id}/edit`} />
             ))}
             {fuel.length === 0 && <p className="px-4 pb-4 text-sm text-muted-foreground">No fill-ups yet.</p>}
           </div>

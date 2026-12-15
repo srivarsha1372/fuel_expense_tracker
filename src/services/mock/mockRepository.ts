@@ -2,7 +2,7 @@
  * DEVELOPMENT-ONLY in-memory repository, used when Supabase is not configured
  * in `npm run dev`. Never bundled into production builds. Data resets on reload.
  */
-import { checkFuelEntryAgainstHistory } from '@/features/fuel/logic'
+import { checkFuelEntry, withEntryRemoved } from '@/features/fuel/logic'
 import { fuelTotal, roundMoney } from '@/lib/calculations/money'
 import { createId } from '@/lib/utils'
 import type { Expense, FuelEntry, Motorcycle } from '@/types/domain'
@@ -16,8 +16,21 @@ const normaliseReg = (r: string) => r.toUpperCase().replace(/[^A-Z0-9]/g, '')
 export function createMockRepository(): Repository {
   const db = createSeedData()
 
-  const assertMotorcycle = (id: string) => {
-    if (!db.motorcycles.some((m) => m.id === id)) throw new ValidationError('That motorcycle no longer exists.', 'motorcycleId')
+  const assertMotorcycle = (id: string): Motorcycle => {
+    const bike = db.motorcycles.find((m) => m.id === id)
+    if (!bike) throw new ValidationError('That motorcycle no longer exists.', 'motorcycleId')
+    return bike
+  }
+
+  /** Same hard rules as the database triggers. */
+  const assertFuelRules = (candidate: Parameters<typeof checkFuelEntry>[0], motorcycleId: string, editingId?: string) => {
+    const bike = assertMotorcycle(motorcycleId)
+    const problem = checkFuelEntry(candidate, {
+      history: db.fuel.filter((f) => f.motorcycleId === motorcycleId),
+      initialOdometerKm: bike.initialOdometerKm,
+      editingId,
+    })
+    if (problem) throw new ValidationError(problem.message, problem.field)
   }
 
   const assertUniqueReg = (reg: string, exceptId?: string) => {
@@ -48,6 +61,12 @@ export function createMockRepository(): Repository {
       const bike = db.motorcycles.find((m) => m.id === id)
       if (!bike) throw new RepositoryError('That motorcycle could not be found.')
       assertUniqueReg(input.registrationNumber, id)
+      if (db.fuel.some((f) => f.motorcycleId === id && f.odometerKm < input.initialOdometerKm)) {
+        throw new ValidationError(
+          'Some fill-ups have a lower odometer reading than this. Use a lower starting odometer.',
+          'initialOdometerKm',
+        )
+      }
       Object.assign(bike, input)
       applyPrimary(bike)
       return delay(bike)
@@ -74,10 +93,7 @@ export function createMockRepository(): Repository {
     async createFuelEntry(input) {
       const existing = input.id ? db.fuel.find((f) => f.id === input.id) : undefined
       if (existing) return delay(existing)
-      assertMotorcycle(input.motorcycleId)
-      const history = db.fuel.filter((f) => f.motorcycleId === input.motorcycleId)
-      const problem = checkFuelEntryAgainstHistory(input, history)
-      if (problem) throw new ValidationError(problem.message, problem.field)
+      assertFuelRules(input, input.motorcycleId)
       const entry: FuelEntry = {
         ...input,
         id: input.id ?? createId(),
@@ -88,8 +104,20 @@ export function createMockRepository(): Repository {
       return delay(entry)
     },
 
+    async updateFuelEntry(id, input) {
+      const entry = db.fuel.find((f) => f.id === id)
+      if (!entry) throw new RepositoryError('That fill-up could not be found. It may have been deleted.')
+      assertFuelRules(input, entry.motorcycleId, id)
+      Object.assign(entry, input, { totalAmount: fuelTotal(input.quantityLitres, input.pricePerLitre) })
+      return delay(entry)
+    },
+
     async deleteFuelEntry(id) {
-      db.fuel = db.fuel.filter((f) => f.id !== id)
+      const entry = db.fuel.find((f) => f.id === id)
+      if (!entry) throw new RepositoryError('That fill-up could not be found.')
+      const bikeFuel = db.fuel.filter((f) => f.motorcycleId === entry.motorcycleId)
+      const { entries } = withEntryRemoved(bikeFuel, id)
+      db.fuel = [...db.fuel.filter((f) => f.motorcycleId !== entry.motorcycleId), ...entries]
       return delay(undefined)
     },
 

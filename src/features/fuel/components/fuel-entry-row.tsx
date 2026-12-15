@@ -1,4 +1,5 @@
-import { Fuel } from 'lucide-react'
+import { Link } from 'react-router'
+import { ChevronRight, Fuel } from 'lucide-react'
 import type { FuelEntry } from '@/types/domain'
 import { formatINR, formatKm, formatKmpl, formatLitres, relativeDay } from '@/lib/format'
 import { Badge } from '@/components/ui/feedback'
@@ -8,16 +9,19 @@ export function FuelEntryRow({
   entry,
   today,
   kmPerLitre,
+  to,
   className,
 }: {
   entry: FuelEntry
   today: string
   /** Confirmed mileage of the segment this entry closes, if any. */
   kmPerLitre?: number
+  /** When set, the row links to this path (e.g. the edit screen). */
+  to?: string
   className?: string
 }) {
-  return (
-    <div className={cn('flex items-center gap-3 px-4 py-3', className)}>
+  const content = (
+    <>
       <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-soft text-primary">
         <Fuel className="size-[18px]" aria-hidden />
       </div>
@@ -37,6 +41,15 @@ export function FuelEntryRow({
           {kmPerLitre ? <span className="font-medium text-success">{formatKmpl(kmPerLitre)}</span> : `₹${entry.pricePerLitre.toFixed(2)}/L`}
         </div>
       </div>
-    </div>
+      {to && <ChevronRight className="-mr-1 size-4 shrink-0 text-muted-foreground" aria-hidden />}
+    </>
+  )
+  const rowClass = cn('flex items-center gap-3 px-4 py-3', className)
+  return to ? (
+    <Link to={to} className={cn(rowClass, 'transition-colors active:bg-muted md:hover:bg-muted/60')}>
+      {content}
+    </Link>
+  ) : (
+    <div className={rowClass}>{content}</div>
   )
 }

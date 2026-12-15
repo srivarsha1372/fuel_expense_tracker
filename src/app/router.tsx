@@ -51,6 +51,7 @@ export const router = createBrowserRouter([
       { index: true, element: <DashboardPage /> },
       { path: 'fuel', element: <FuelHistoryPage /> },
       { path: 'fuel/new', element: <FuelEntryPage /> },
+      { path: 'fuel/:id/edit', element: <FuelEntryPage /> },
       { path: 'expenses', element: <ExpensesPage /> },
       { path: 'expenses/new', element: <ExpenseEntryPage /> },
       { path: 'analytics', element: <AnalyticsPage /> },

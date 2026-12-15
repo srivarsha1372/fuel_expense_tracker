@@ -9,7 +9,8 @@ Locale is India: amounts in ₹ INR, distances in km, fuel in litres.
 | ----- | ----- | ----- |
 | 1 | Frontend, navigation, dashboard, fuel, expenses, analytics, garage | Done |
 | 2 | Supabase auth, migrations, RLS, database services, motorcycle CRUD | Done |
-| 3 | Offline: app-shell caching, IndexedDB queue, sync status | Planned |
+| 3 | Fuel tracking engine: full/partial refills, odometer validation, edit & delete with mileage impact | Done |
+| 4 | Offline: app-shell caching, IndexedDB queue, sync status | Planned |
 
 ## Scripts
 
@@ -63,7 +64,10 @@ All of this is enforced in the database (`supabase/migrations/`), not just in th
 - **Business rules in the database:**
   - `total_amount` is a generated column: `round(quantity_litres * price_per_litre, 2)`.
   - Odometer readings are unique per motorcycle, and a trigger rejects readings that go backwards relative to fill-up
-    dates.
+    dates, or that are below the motorcycle's initial odometer.
+  - A motorcycle's initial odometer can't be raised above one of its fill-ups.
+  - Deleting a fill-up flagged "missed a fill-up before this" moves the flag to the next fill-up, so mileage is
+    never computed across unlogged fuel.
   - Each user has at most one primary motorcycle.
   - Registration numbers are unique per user, ignoring spacing and case.
 - **Numbers.** Money and measurements use `numeric`; primary keys are UUIDs.
@@ -82,10 +86,12 @@ checks that:
 - user B cannot read, update or delete user A's rows;
 - user B cannot attach fill-ups or expenses to A's motorcycle, impersonate A, or hand rows over to another user;
 - generated totals, duplicate odometer readings, odometer order, the single-primary rule and registration uniqueness
-  are all enforced.
+  are all enforced;
+- the Phase 3 rules hold: initial-odometer limits, in-place edits (which recompute `total_amount`), same-day fill-ups,
+  the missed-fill flag moving forward on delete, and cascading motorcycle deletes.
 
 The suite has been mutation-checked. Weakening the select policy, or replacing the composite foreign key with a plain
-one, makes it fail.
+one, makes it fail, and so does disabling any of the Phase 3 triggers.
 
 `supabase/tests/remote-isolation.test.ts` repeats the key checks against a live project through the public API. Set
 the variables listed in `.env.example`, then run `npm run test:remote`.
@@ -102,7 +108,7 @@ src/
   features/
     auth/           sign in / sign up / forgot password, reset-password, RequireAuth
     dashboard/      overview
-    fuel/           history, quick entry, schema, history rules
+    fuel/           history, add/edit/delete screen, schema, fuel engine (logic.ts)
     expenses/       list, entry, schema, categories
     analytics/      KPIs and charts (lazy-loaded)
     garage/         motorcycles (add / edit / delete / primary), maintenance, settings & account
@@ -126,14 +132,28 @@ database errors are mapped to user-facing messages in `services/supabase/errors.
 
 ## Business rules
 
-- **Fuel total:** `total_amount = quantity × price_per_litre`, rounded to paise. The database computes it.
+- **Fuel total:** `total_amount = quantity × price_per_litre`, rounded to paise. The database computes it, and
+  recomputes it when a fill-up is edited. "Pay by amount" entry converts to litres (3 decimals) first.
 - **Mileage (full tank to full tank):**
   - `distance` = the odometer at the current full tank minus the odometer at the previous full tank.
   - `fuel` = all fuel bought since the previous full tank, including the current fill.
   - A fill-up marked "missed a fill-up before this" breaks the chain.
   - Mileage is **confirmed** only when at least one full-to-full segment exists. The average is weighted by
     distance.
-  - Otherwise the figure is labelled **Estimated**, or no figure is shown.
+  - Otherwise the figure is labelled **Estimated**, or no figure is shown. The estimate treats each fill's fuel as used
+    by the next fill, and skips stretches that follow a missed fill-up.
+  - Partial fills only count when a full tank closes their stretch. Fuel bought before the first full tank, or
+    inside a broken chain, is never used for mileage.
+- **Odometer validation** (`features/fuel/logic.ts`, mirrored by the database):
+  - The reading must be at or above the motorcycle's initial odometer.
+  - One fill-up per reading. An identical date + reading + litres is reported as already logged.
+  - An earlier date can't have a higher reading, and a later date can't have a lower one. Same-day fill-ups may be in
+    any order. When editing, the entry is checked against every entry except itself.
+  - Non-blocking warnings: more distance than one tank's range (capacity × 100 km/L) since the previous fill-up, or a
+    tank whose mileage falls outside 8–100 km/L.
+- **Edits and deletes:** mileage is always recomputed from the whole history. The edit screen previews how this
+  fill-up counts (closes a tank, part of a tank, starts a new reading, waiting for the next full tank, or not
+  measurable). It also shows how an edit or delete will change the average before you confirm.
 - **Cost per km:** total spend in the period ÷ distance. Distance runs from the last reading before the period.
 
 ## iPhone-first details

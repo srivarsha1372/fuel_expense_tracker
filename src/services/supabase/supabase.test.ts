@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { RepositoryError, ValidationError } from '../repository'
 import { assertPublicKey, ConfigError, readSupabaseConfig } from './config'
 import { isPrimaryKeyConflict, mapDbError } from './errors'
-import { fromFuelEntry, fromMotorcycle, toFuelEntry, toMotorcycle } from './mappers'
+import { fromFuelEntry, fromFuelEntryUpdate, fromMotorcycle, toFuelEntry, toMotorcycle } from './mappers'
 import type { FuelEntryRow, MotorcycleRow } from './database.types'
 
 const b64url = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -54,6 +54,14 @@ describe('database error mapping', () => {
     expect((reg as ValidationError).field).toBe('registrationNumber')
     const order = mapDbError({ code: 'P0001', message: 'Odometer 1500 km conflicts…', hint: 'odometer_order' }, true)
     expect((order as ValidationError).field).toBe('odometerKm')
+  })
+
+  it('maps the Phase 3 odometer rules to the right form fields', () => {
+    const below = mapDbError({ code: 'P0001', message: 'Odometer 900 km is below…', hint: 'odometer_below_initial' }, true)
+    expect(below).toBeInstanceOf(ValidationError)
+    expect((below as ValidationError).field).toBe('odometerKm')
+    const initial = mapDbError({ code: 'P0001', message: 'Initial odometer…', hint: 'initial_odometer_above_fill' }, true)
+    expect((initial as ValidationError).field).toBe('initialOdometerKm')
   })
 
   it('treats ownership failures as not-found/permission without leaking details', () => {
@@ -125,5 +133,31 @@ describe('row mappers', () => {
     expect(insert).not.toHaveProperty('total_amount')
     expect(insert).not.toHaveProperty('user_id')
     expect(insert.id).toBe('client-id')
+  })
+
+  it('builds an update that cannot move the fill-up, set its owner or write its total', () => {
+    const update = fromFuelEntryUpdate({
+      date: '2026-01-03',
+      odometerKm: 12100,
+      quantityLitres: 8.25,
+      pricePerLitre: 104.1,
+      isFullTank: false,
+      missedPreviousFill: true,
+      fuelType: 'premium_petrol',
+      station: null,
+      notes: 'fixed',
+    })
+    expect(update).toEqual({
+      filled_on: '2026-01-03',
+      odometer_km: 12100,
+      quantity_litres: 8.25,
+      price_per_litre: 104.1,
+      is_full_tank: false,
+      missed_previous_fill: true,
+      fuel_type: 'premium_petrol',
+      station: null,
+      notes: 'fixed',
+    })
+    for (const key of ['id', 'user_id', 'motorcycle_id', 'total_amount']) expect(update).not.toHaveProperty(key)
   })
 })

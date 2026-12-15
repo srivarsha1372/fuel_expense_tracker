@@ -28,8 +28,13 @@ export function mapDbError(err: DbErrorLike, online = typeof navigator === 'unde
       return hit ? new ValidationError(hit[1].message, hit[1].field) : new ValidationError('This record already exists.')
     }
     case 'P0001':
-      if (err.hint === 'odometer_order') {
-        return new ValidationError('This odometer reading conflicts with the order of your other fill-ups.', 'odometerKm')
+      switch (err.hint) {
+        case 'odometer_order':
+          return new ValidationError('This odometer reading conflicts with the order of your other fill-ups.', 'odometerKm')
+        case 'odometer_below_initial':
+          return new ValidationError('Odometer can’t be below the reading when this bike was added.', 'odometerKm')
+        case 'initial_odometer_above_fill':
+          return new ValidationError('Some fill-ups have a lower odometer reading than this. Use a lower starting odometer.', 'initialOdometerKm')
       }
       return new ValidationError(err.message)
     case '23503':

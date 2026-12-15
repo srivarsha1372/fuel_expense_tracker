@@ -1,6 +1,6 @@
 import type { Expense, ExpenseCategory, FuelEntry, MaintenanceReminder, Motorcycle } from '@/types/domain'
 import { EXPENSE_CATEGORIES } from '@/types/domain'
-import type { NewExpense, NewFuelEntry, NewMotorcycle } from '../repository'
+import type { FuelEntryUpdate, NewExpense, NewFuelEntry, NewMotorcycle } from '../repository'
 import type { Database, ExpenseRow, FuelEntryRow, MaintenanceReminderRow, MotorcycleRow } from './database.types'
 
 type Insert<T extends keyof Database['public']['Tables']> = Database['public']['Tables'][T]['Insert']
@@ -57,6 +57,19 @@ export const toFuelEntry = (r: FuelEntryRow): FuelEntry => ({
 export const fromFuelEntry = (f: NewFuelEntry): Insert<'fuel_entries'> => ({
   ...(f.id ? { id: f.id } : {}),
   motorcycle_id: f.motorcycleId,
+  filled_on: f.date,
+  odometer_km: f.odometerKm,
+  quantity_litres: f.quantityLitres,
+  price_per_litre: f.pricePerLitre,
+  is_full_tank: f.isFullTank,
+  missed_previous_fill: f.missedPreviousFill,
+  fuel_type: f.fuelType,
+  station: f.station,
+  notes: f.notes,
+})
+
+/** Update payload: never moves the row to another motorcycle, never sends total_amount or user_id. */
+export const fromFuelEntryUpdate = (f: FuelEntryUpdate): Database['public']['Tables']['fuel_entries']['Update'] => ({
   filled_on: f.date,
   odometer_km: f.odometerKm,
   quantity_litres: f.quantityLitres,

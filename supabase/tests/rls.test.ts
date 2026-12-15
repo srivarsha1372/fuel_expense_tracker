@@ -221,7 +221,8 @@ describe('business rules enforced by the database', () => {
     const [aliceBike] = (await as(db, alice, (tx) => insertBike(tx))).rows
     const [bobBike] = (await as(db, bob, (tx) => insertBike(tx))).rows
     await as(db, alice, (tx) => insertFuel(tx, aliceBike!.id, '2026-01-10', 9000))
-    await as(db, bob, (tx) => insertFuel(tx, bobBike!.id, '2026-01-15', 100))
+    // Later date and lower reading than Alice's fill-up, but on Bob's own bike (initial odometer 1000).
+    await as(db, bob, (tx) => insertFuel(tx, bobBike!.id, '2026-01-15', 1100))
   })
 
   it('keeps exactly one primary motorcycle and promotes another on delete', async () => {
@@ -246,5 +247,152 @@ describe('business rules enforced by the database', () => {
     const [bike] = (await as(db, alice, (tx) => insertBike(tx))).rows
     const err = await expectPgError(as(db, alice, (tx) => insertFuel(tx, bike!.id, '2026-01-01', 1000, -2)))
     expect(err.code).toBe('23514')
+  })
+})
+
+describe('fuel engine rules (Phase 3 migration)', () => {
+  const insertFill = (
+    tx: Transaction,
+    bikeId: string,
+    filledOn: string,
+    odometer: number,
+    opts: { litres?: number; full?: boolean; missed?: boolean } = {},
+  ) =>
+    tx.query<{ id: string }>(
+      `insert into fuel_entries (motorcycle_id, filled_on, odometer_km, quantity_litres, price_per_litre, is_full_tank, missed_previous_fill)
+       values ($1, $2, $3, $4, 100, $5, $6) returning id`,
+      [bikeId, filledOn, odometer, opts.litres ?? 10, opts.full ?? true, opts.missed ?? false],
+    )
+
+  const flags = async (bikeId: string) =>
+    (
+      await as(db, alice, (tx) =>
+        tx.query<{ odometer_km: string; missed_previous_fill: boolean }>(
+          'select odometer_km, missed_previous_fill from fuel_entries where motorcycle_id = $1 order by odometer_km',
+          [bikeId],
+        ),
+      )
+    ).rows.map((r) => [Number(r.odometer_km), r.missed_previous_fill])
+
+  it('rejects a fill-up below the motorcycle’s initial odometer, and allows exactly the initial reading', async () => {
+    const [bike] = (await as(db, alice, (tx) => insertBike(tx))).rows // initial odometer 1000
+    const err = await expectPgError(as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-01', 999)))
+    expect(err.code).toBe('P0001')
+    expect(err.message).toMatch(/initial odometer/)
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-01', 1000))
+  })
+
+  it('rejects editing a fill-up below the initial odometer', async () => {
+    const [bike] = (await as(db, alice, (tx) => insertBike(tx))).rows
+    const [fill] = (await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-01', 1500))).rows
+    const err = await expectPgError(
+      as(db, alice, (tx) => tx.query('update fuel_entries set odometer_km = 900 where id = $1', [fill!.id])),
+    )
+    expect(err.code).toBe('P0001')
+  })
+
+  it('lets an entry be edited in place and recomputes total_amount', async () => {
+    const [bike] = (await as(db, alice, (tx) => insertBike(tx))).rows
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-01', 1000))
+    const [fill] = (await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-10', 1500))).rows
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-20', 2000))
+
+    // Same odometer, new litres/price/flags: the row must not conflict with itself.
+    const { rows } = await as(db, alice, (tx) =>
+      tx.query<{ total_amount: string }>(
+        `update fuel_entries set quantity_litres = 8.5, price_per_litre = 104.21, is_full_tank = false
+          where id = $1 returning total_amount`,
+        [fill!.id],
+      ),
+    )
+    expect(Number(rows[0]!.total_amount)).toBe(885.79) // 8.5 × 104.21 = 885.785
+
+    // Correcting the odometer between its neighbours is fine; past a later fill-up is not.
+    await as(db, alice, (tx) => tx.query('update fuel_entries set odometer_km = 1600 where id = $1', [fill!.id]))
+    const err = await expectPgError(
+      as(db, alice, (tx) => tx.query('update fuel_entries set odometer_km = 2100 where id = $1', [fill!.id])),
+    )
+    expect(err.code).toBe('P0001')
+    // Moving date and odometer together keeps the order consistent.
+    await as(db, alice, (tx) =>
+      tx.query(`update fuel_entries set odometer_km = 2100, filled_on = '2026-01-25' where id = $1`, [fill!.id]),
+    )
+  })
+
+  it('allows same-day fill-ups in any odometer order', async () => {
+    const [bike] = (await as(db, alice, (tx) => insertBike(tx))).rows
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-05', 1200))
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-05', 1100))
+  })
+
+  it('blocks raising the initial odometer above an existing fill-up', async () => {
+    const [bike] = (await as(db, alice, (tx) => insertBike(tx))).rows
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-01', 1500))
+    const err = await expectPgError(
+      as(db, alice, (tx) => tx.query('update motorcycles set initial_odometer_km = 1501 where id = $1', [bike!.id])),
+    )
+    expect(err.code).toBe('P0001')
+    expect(err.message).toMatch(/above an existing fill-up/)
+    // Up to the lowest fill-up, or lower, is fine.
+    await as(db, alice, (tx) => tx.query('update motorcycles set initial_odometer_km = 1500 where id = $1', [bike!.id]))
+    await as(db, alice, (tx) => tx.query('update motorcycles set initial_odometer_km = 0 where id = $1', [bike!.id]))
+  })
+
+  it('moves a "missed fill-up" flag to the next fill-up when its entry is deleted', async () => {
+    const [bike] = (await as(db, alice, (tx) => insertBike(tx))).rows
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-01', 1000))
+    const [gap] = (await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-10', 1500, { missed: true }))).rows
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-15', 1900))
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-20', 2300))
+
+    await as(db, alice, (tx) => tx.query('delete from fuel_entries where id = $1', [gap!.id]))
+    expect(await flags(bike!.id)).toEqual([
+      [1000, false],
+      [1900, true],
+      [2300, false],
+    ])
+  })
+
+  it('does nothing extra when deleting an unflagged or the latest entry', async () => {
+    const [bike] = (await as(db, alice, (tx) => insertBike(tx))).rows
+    const [first] = (await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-01', 1000))).rows
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-10', 1500))
+    const [last] = (await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-20', 2000, { missed: true }))).rows
+
+    await as(db, alice, (tx) => tx.query('delete from fuel_entries where id = $1', [first!.id]))
+    await as(db, alice, (tx) => tx.query('delete from fuel_entries where id = $1', [last!.id]))
+    expect(await flags(bike!.id)).toEqual([[1500, false]])
+  })
+
+  it('still cascades a motorcycle delete that includes flagged fill-ups', async () => {
+    const [bike] = (await as(db, alice, (tx) => insertBike(tx))).rows
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-01', 1000, { missed: true }))
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-10', 1500, { missed: true }))
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-20', 2000))
+    await as(db, alice, (tx) => tx.query('delete from motorcycles where id = $1', [bike!.id]))
+    const { rows } = await db.query('select id from fuel_entries')
+    expect(rows).toHaveLength(0)
+  })
+
+  it('cannot be used to change another user’s fill-ups', async () => {
+    const [bike] = (await as(db, alice, (tx) => insertBike(tx))).rows
+    const [gap] = (await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-10', 1500, { missed: true }))).rows
+    await as(db, alice, (tx) => insertFill(tx, bike!.id, '2026-01-15', 1900))
+
+    const del = await as(db, bob, (tx) => tx.query('delete from fuel_entries where id = $1', [gap!.id]))
+    const upd = await as(db, bob, (tx) => tx.query('update fuel_entries set quantity_litres = 1 where id = $1', [gap!.id]))
+    expect(del.affectedRows).toBe(0)
+    expect(upd.affectedRows).toBe(0)
+    expect(await flags(bike!.id)).toEqual([
+      [1500, true],
+      [1900, false],
+    ])
+  })
+
+  it('does not expose the new trigger helpers as RPCs', async () => {
+    for (const fn of ['motorcycles_check_initial_odometer', 'fuel_entries_carry_gap_on_delete', 'fuel_entries_check_odometer_order']) {
+      const err = await expectPgError(as(db, alice, (tx) => tx.query(`select public.${fn}()`)))
+      expect(err.code).toBe('42501')
+    }
   })
 })

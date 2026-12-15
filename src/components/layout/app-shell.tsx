@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback'
 import { buttonVariants } from '@/components/ui/button'
 import { useActiveMotorcycle } from '@/app/providers/active-motorcycle'
 import { NAV_ITEMS } from './nav-items'
+import { SidebarAccount, SignedInAs } from './account-controls'
 
 /** Routes that are focused, full-screen tasks: no tab bar or FAB. */
 const isTaskRoute = (path: string) => path.endsWith('/new') || path.endsWith('/edit')
@@ -94,6 +95,7 @@ function SideNav() {
         </span>
         <span className="text-lg font-bold tracking-tight">FuelLog</span>
       </Link>
+      <SidebarAccount />
       <nav aria-label="Primary">
         <ul className="space-y-1">
           {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
@@ -153,6 +155,7 @@ function MotorcycleGate({ pathname, children }: { pathname: string; children: Re
           description="Add your motorcycle to start logging fill-ups, mileage and expenses."
           action={<Link to="/garage/new" className={buttonVariants({ size: 'lg' })}>Add your motorcycle</Link>}
         />
+        <SignedInAs />
       </div>
     )
   }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { Bike, Check, Cloud, CloudOff, LogOut, Monitor, Moon, Pencil, Plus, Sun } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
@@ -7,9 +7,8 @@ import { Badge, ErrorState, Skeleton } from '@/components/ui/feedback'
 import { Stat } from '@/components/ui/stat'
 import { useActiveMotorcycle } from '@/app/providers/active-motorcycle'
 import { useTheme, type ThemePreference } from '@/app/providers/theme'
-import { useAuth } from '@/app/providers/auth'
+import { useSignOut } from '@/features/auth/use-sign-out'
 import { Button } from '@/components/ui/button'
-import { useToast } from '@/components/ui/toast'
 import { useBikeData } from '@/hooks/use-bike-data'
 import { reminderStatus, summariseCost } from '@/lib/calculations'
 import { todayISO } from '@/lib/date'
@@ -189,9 +188,7 @@ function SettingsCard() {
 }
 
 function AccountSection() {
-  const { user, isDemo, signOut } = useAuth()
-  const toast = useToast()
-  const [signingOut, setSigningOut] = useState(false)
+  const { user, isDemo, signingOut, signOut } = useSignOut()
 
   if (isDemo) {
     return (
@@ -205,16 +202,6 @@ function AccountSection() {
     )
   }
 
-  const onSignOut = async () => {
-    setSigningOut(true)
-    try {
-      await signOut()
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Could not sign out.', 'error')
-      setSigningOut(false)
-    }
-  }
-
   return (
     <div className="space-y-3 border-t px-4 py-3">
       <div className="flex items-center gap-3">
@@ -224,7 +211,7 @@ function AccountSection() {
           <p className="truncate text-muted-foreground">{user?.email}</p>
         </div>
       </div>
-      <Button variant="outline" block onClick={onSignOut} loading={signingOut}>
+      <Button variant="outline" block onClick={signOut} loading={signingOut}>
         <LogOut aria-hidden /> Sign out
       </Button>
     </div>

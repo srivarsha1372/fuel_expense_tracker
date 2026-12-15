@@ -211,6 +211,8 @@ database errors are mapped to user-facing messages in `services/supabase/errors.
 - Primary actions are thumb-reachable: a floating add button and a sticky Save button.
 - The motorcycle switcher is a native `<select>`.
 - Light, dark and system themes are supported.
+- Sign out is always reachable. On large screens it's at the top of the sidebar; on phones it's in Garage, and on the
+  welcome screen shown before the first motorcycle is added.
 - Every data view has loading, empty and error states.
 - The offline banner currently says new entries can't be saved; Phase 3 adds offline queueing.
 
